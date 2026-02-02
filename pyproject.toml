@@ -1,0 +1,11 @@
+[project]
+name = "journal-automation"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.0",
+    "yfinance>=1.1.0",
+]
