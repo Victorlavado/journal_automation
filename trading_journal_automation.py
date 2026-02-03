@@ -262,11 +262,18 @@ class TradingJournalAutomation:
         
         entry_price_usd = total_cost_usd / total_qty if total_qty > 0 else 0
         
-        # Calcular precio de salida ponderado en USD (si hay ventas)
+        # Size: cantidad total comprada
+        size = total_qty
+        
+        # Verificar si la posición está cerrada (balance = 0)
+        total_balance = sum(t['Número'] for t in transactions)
+        is_closed = (total_balance == 0)
+        
+        # Calcular precio de salida ponderado en USD (SOLO si la posición está cerrada)
         exit_price_usd = None
         exit_date = None
         
-        if len(sells) > 0:
+        if is_closed and len(sells) > 0:
             exit_date = sells[-1]['Fecha']  # Última venta
             
             total_revenue_usd = 0
@@ -320,13 +327,6 @@ class TradingJournalAutomation:
             autofx_usd = abs(float(str(autofx).replace(',', '.'))) * fx
             
             total_fees_usd += fee_usd + autofx_usd
-        
-        # Size: cantidad total comprada
-        size = total_qty
-        
-        # Verificar si la posición está cerrada (balance = 0)
-        total_balance = sum(t['Número'] for t in transactions)
-        is_closed = (total_balance == 0)
         
         return {
             'Date': entry_date,
@@ -480,7 +480,7 @@ class TradingJournalAutomation:
         print(f"   Precio entrada: ${position_data['Entry']:.2f}")
         print(f"   Tamaño: {position_data['Size']:.0f}")
         if position_data['Exit'] is not None:
-            print(f"   Fecha salida: ${position_data['Exit date'].strftime('%d/%m/%Y')}")
+            print(f"   Fecha salida: {position_data['Exit date'].strftime('%d/%m/%Y')}")
             print(f"   Precio salida: ${position_data['Exit']:.2f}")
             print(f"   Estado: CERRADA ✓")
         else:
@@ -488,10 +488,15 @@ class TradingJournalAutomation:
         print(f"{'='*60}")
         
         # Preguntar si quiere añadir esta fila
-        response = input("\n¿Quieres añadir esta fila al diario? (y/n): ").strip().lower()
-        if response != 'y':
-            print("⏭️  Fila omitida")
-            return None
+        while True:
+            response = input("\n¿Quieres añadir esta fila al diario? (y/n): ").strip().lower()
+            if response == 'n':
+                print("⏭️  Fila omitida")
+                return None
+            elif response == 'y':
+                break
+            else:
+                print("⏭️  No entiendo esa respuesta, por favor intentalo de nuevo")
         
         # Preguntar Stop Loss en la moneda original
         while True:
@@ -717,13 +722,38 @@ class TradingJournalAutomation:
         df_new['Date_dt'] = pd.to_datetime(df_new['Date'], format='%d/%m/%Y')
         df_new = df_new.sort_values('Date_dt')
         df_new = df_new.drop('Date_dt', axis=1)
+
+        # Asegurar que las columnas numÃ©ricas se exporten con separador decimal coma
+        numeric_columns = [
+            'Entry',
+            'Stop',
+            'Exit',
+            'Fees',
+            'RiskPerUnit',
+            'RiskAmount',
+            'PnL',
+            'R',
+            'MAE',
+            'MFE',
+        ]
+        int_columns = [
+            'Size',
+            'Slippage',
+            'TimeInTradeMin'
+        ]
+        for col in numeric_columns:
+            if col in df_new.columns:
+                df_new[col] = pd.to_numeric(df_new[col], errors='coerce')
+        for col in int_columns:
+            if col in df_new.columns:
+                df_new[col] = pd.to_numeric(df_new[col], errors='coerce').astype('Int64')
         
         # Generar nombre de archivo con timestamp
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         output_file = f'Nuevas_Filas_Para_Copiar_{timestamp}.csv'
         
         # Guardar CSV
-        df_new.to_csv(output_file, index=False, encoding='utf-8-sig')
+        df_new.to_csv(output_file, index=False, encoding='utf-8-sig', decimal=',', na_rep='')
         
         print(f"\n{'='*60}")
         print(f"✅ Archivo generado: {output_file}")
